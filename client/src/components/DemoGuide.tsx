@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Key } from '../ui/controls';
 import { IconClose } from '../ui/icons';
 
+/** localStorage key that remembers whether the demo guide was collapsed. */
 export const GUIDE_KEY = 'aegis-demo-guide-collapsed';
 const GUIDE_STEPS: Array<{ title: string; body: string }> = [
   { title: 'Dispatch', body: 'Tap a One-Tap SOS, or type a plain-English command in 04 Mission Console.' },

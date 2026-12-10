@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { m, type HTMLMotionProps } from 'framer-motion';
 import { CONTROL_STATES, SPRING, SPRING_SOFT } from './motion';
 
+/** Joins truthy class names. */
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
 
 /* ====================================================================== */

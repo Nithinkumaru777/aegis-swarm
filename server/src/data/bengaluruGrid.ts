@@ -1,5 +1,6 @@
 import type { MapNode, RoadEdge, SupplierDepot, Vehicle } from '../types.js';
 
+/** Bengaluru metro theater: 16 stations (depots, shelters, hospitals, junctions). */
 export function createInitialNodes(): MapNode[] {
   return [
     { id: 'yelahanka', name: 'Yelahanka Drone Airbase', type: 'depot', x: 470, y: 72, lat: 13.1007, lng: 77.5963, zone: 'North' },
@@ -21,6 +22,7 @@ export function createInitialNodes(): MapNode[] {
   ];
 }
 
+/** Bengaluru road corridors with distance, speed and status. */
 export function createInitialEdges(): RoadEdge[] {
   const raw: Array<[string, string, number, number]> = [
     ['yelahanka', 'hebbal', 9.2, 55],
@@ -70,6 +72,7 @@ export function createInitialEdges(): RoadEdge[] {
   }));
 }
 
+/** Bengaluru regional supplier depots with stock and reliability. */
 export function createInitialDepots(): SupplierDepot[] {
   return [
     {
@@ -115,6 +118,7 @@ export function createInitialDepots(): SupplierDepot[] {
   ];
 }
 
+/** Bengaluru seed fleet (trucks, amphibious units, drones), parked at their home depots. */
 export function createInitialVehicles(nodes: MapNode[]): Vehicle[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const pos = (nodeId: string) => {

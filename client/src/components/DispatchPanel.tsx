@@ -86,6 +86,7 @@ function CounterRing({ count }: { count: number }) {
   );
 }
 
+/** 04 Mission Console: natural-language dispatch, one-tap SOS, custom orders, hazard injection and weather presets. */
 export const DispatchPanel: React.FC<DispatchPanelProps> = ({
   theater = 'bengaluru',
   nodes,

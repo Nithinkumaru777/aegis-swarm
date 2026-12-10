@@ -27,6 +27,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const MAX_SSE_STREAMS = 200;
 const SSE_HEARTBEAT_MS = 20_000;
+const SERVERLESS_TICK_MS = 900;
 
 /** Constant-time token comparison; hashing first equalises lengths so timingSafeEqual never throws. */
 function tokensMatch(given: string | undefined, expected: string): boolean {
@@ -35,6 +36,7 @@ function tokensMatch(given: string | undefined, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected));
 }
 
+/** Builds the Express app: security middleware, Zod-validated routes, SSE fan-out and SPA hosting. Returns the app, its engine and closeStreams for graceful shutdown. */
 export function createApp(engine = new SwarmEngine(false)) {
   const app = express();
   const routesService = new GoogleRoutesService();
@@ -95,8 +97,18 @@ export function createApp(engine = new SwarmEngine(false)) {
     });
   });
 
+  // Serverless (Vercel) has no background interval: polling clients drive the clock, throttled to one
+  // tick per SERVERLESS_TICK_MS so several open tabs never run the simulation faster than real time.
+  let lastServerlessTick = 0;
   app.get('/api/state', (req, res) => {
-    if (req.query.advance === '1' && process.env.VERCEL === '1' && engine.getSnapshot().running) {
+    const now = Date.now();
+    if (
+      req.query.advance === '1' &&
+      process.env.VERCEL === '1' &&
+      engine.getSnapshot().running &&
+      now - lastServerlessTick >= SERVERLESS_TICK_MS
+    ) {
+      lastServerlessTick = now;
       res.json(engine.stepTick());
       return;
     }

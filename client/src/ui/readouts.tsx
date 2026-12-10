@@ -230,6 +230,7 @@ const istParts = () => {
   return { h: get('hour') % 24, m: get('minute'), s: get('second') };
 };
 
+/** Live Indian Standard Time clock (updates every second). */
 export function IstClock({ className }: { className?: string }) {
   const [t, setT] = useState(istParts);
   useEffect(() => {

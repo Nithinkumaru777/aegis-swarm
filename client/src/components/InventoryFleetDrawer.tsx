@@ -41,6 +41,7 @@ const PRIORITY_PLATE: Record<ReliefOrder['priority'], string> = {
   medium: 'bg-panel text-ink',
 };
 
+/** 05 Ledger: WAI-ARIA tabs for relief orders, regional depot stock and live fleet telemetry. */
 export const InventoryFleetDrawer: React.FC<InventoryFleetDrawerProps> = ({ orders, depots, vehicles }) => {
   const [tab, setTab] = useState<TabId>('orders');
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});

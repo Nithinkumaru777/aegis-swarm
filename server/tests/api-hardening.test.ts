@@ -180,3 +180,48 @@ describe('Server-Sent Events stream', () => {
     }
   });
 });
+
+describe('Vercel serverless polling fallback (VERCEL=1)', () => {
+  it('disables SSE with 501 and advances the clock via GET /api/state?advance=1, throttled to real time', async () => {
+    process.env.VERCEL = '1';
+    try {
+      const { app } = fresh();
+      const stream = await request(app).get('/api/stream');
+      expect(stream.status).toBe(501);
+      expect(stream.body.error).toMatch(/polling/);
+
+      const before = (await request(app).get('/api/state')).body.tick;
+      const advanced = await request(app).get('/api/state?advance=1');
+      expect(advanced.status).toBe(200);
+      expect(advanced.body.tick).toBe(before + 1);
+
+      // A second tab polling immediately must not double-step the simulation.
+      const again = await request(app).get('/api/state?advance=1');
+      expect(again.body.tick).toBe(before + 1);
+
+      // Plain reads never advance, and a paused simulation never advances.
+      expect((await request(app).get('/api/state')).body.tick).toBe(before + 1);
+      await request(app).post('/api/simulation/control').send({ running: false });
+      expect((await request(app).get('/api/state?advance=1')).body.tick).toBe(before + 1);
+    } finally {
+      delete process.env.VERCEL;
+    }
+  });
+
+  it('ignores ?advance=1 outside serverless, where the background loop owns the clock', async () => {
+    const { app } = fresh();
+    const before = (await request(app).get('/api/state')).body.tick;
+    expect((await request(app).get('/api/state?advance=1')).body.tick).toBe(before);
+  });
+});
+
+describe('XSS defence in depth', () => {
+  it('refuses markup in hazard names, which are rendered inside Leaflet HTML tooltips', async () => {
+    const { app } = fresh();
+    const res = await request(app)
+      .post('/api/hazards')
+      .send({ name: '<img src=x onerror=alert(1)>', type: 'flood', severity: 'high', x: 500, y: 320 });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).not.toContain('<img');
+  });
+});

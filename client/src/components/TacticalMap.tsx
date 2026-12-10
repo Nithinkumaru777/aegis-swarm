@@ -62,6 +62,7 @@ const HAZARD_CODE: Record<HazardType, string> = { flood: 'FLD', storm: 'STM', la
 const safeId = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '_');
 const pad = (n: number, w = 3) => String(n).padStart(w, '0');
 
+/** 01 Relief network SVG blueprint: keyboard-operable stations and hazards, live vehicles and routes. */
 export const TacticalMap: React.FC<TacticalMapProps> = ({
   theater = 'bengaluru',
   nodes,

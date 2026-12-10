@@ -72,6 +72,7 @@ function vehicleLatLng(
   return gridToLatLng(v.position.x, v.position.y, theater);
 }
 
+/** Live Google Maps (Leaflet) view: depots, vehicles on real highway waypoints, hazards, and click-to-drop hazards. */
 export const RealMapView: React.FC<RealMapViewProps> = React.memo(({
   theater,
   nodes,
@@ -340,7 +341,7 @@ export const RealMapView: React.FC<RealMapViewProps> = React.memo(({
         fillOpacity: 0.28,
       }).addTo(group);
 
-      circle.bindTooltip(`⚠ ${hz.name} (${hz.type.toUpperCase()}) — Click to clear`, {
+      circle.bindTooltip(`⚠ ${escapeHtml(hz.name)} (${escapeHtml(hz.type.toUpperCase())}) — Click to clear`, {
         direction: 'top',
         sticky: true,
       });
@@ -377,7 +378,7 @@ export const RealMapView: React.FC<RealMapViewProps> = React.memo(({
       });
 
       const marker = L.marker([node.lat, node.lng], { icon }).addTo(group);
-      marker.bindTooltip(`${node.name} (${node.type.toUpperCase()})`, { direction: 'top', offset: [0, -8] });
+      marker.bindTooltip(`${safeName} (${escapeHtml(node.type.toUpperCase())})`, { direction: 'top', offset: [0, -8] });
       marker.on('click', (e) => {
         if (dropModeRef.current) return;
         L.DomEvent.stopPropagation(e);
@@ -411,7 +412,7 @@ export const RealMapView: React.FC<RealMapViewProps> = React.memo(({
       });
 
       const m = L.marker(pos, { icon, zIndexOffset: active ? 600 : 300 }).addTo(group);
-      m.bindTooltip(`${v.callsign} (${v.type}) · ${v.status.toUpperCase()} · Fuel ${v.batteryOrFuelPct}%`, {
+      m.bindTooltip(`${safeCallsign} (${escapeHtml(v.type)}) · ${escapeHtml(v.status.toUpperCase())} · Fuel ${v.batteryOrFuelPct}%`, {
         direction: 'top',
       });
     }

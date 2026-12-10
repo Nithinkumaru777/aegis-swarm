@@ -1,5 +1,6 @@
 import type { TheaterId } from '../types';
 
+/** Geographic frame per theater: grid extent, Leaflet fit/max bounds and hazard radius scale. */
 export const BOUNDS_BY_THEATER: Record<
   TheaterId,
   {
@@ -54,6 +55,7 @@ export function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+/** Converts swarm grid coordinates (1000 x 640) to [lat, lng] for the given theater. */
 export function gridToLatLng(x: number, y: number, theater: TheaterId): [number, number] {
   const b = BOUNDS_BY_THEATER[theater];
   const lng = b.minLng + ((x - 50) / 900) * (b.maxLng - b.minLng);
@@ -61,6 +63,7 @@ export function gridToLatLng(x: number, y: number, theater: TheaterId): [number,
   return [lat, lng];
 }
 
+/** Inverse of gridToLatLng: [lat, lng] to rounded swarm grid coordinates. */
 export function latLngToGrid(lat: number, lng: number, theater: TheaterId): { x: number; y: number } {
   const b = BOUNDS_BY_THEATER[theater];
   const x = Math.round(((lng - b.minLng) / (b.maxLng - b.minLng)) * 900 + 50);
@@ -71,6 +74,7 @@ export function latLngToGrid(lat: number, lng: number, theater: TheaterId): { x:
   };
 }
 
+/** Point at fraction t (0..1) along a polyline, weighted by segment length so vehicles move at constant speed. */
 export function interpolateAlongWaypoints(waypoints: Array<[number, number]>, t: number): [number, number] {
   if (waypoints.length === 0) return [21.8, 79.2];
   if (waypoints.length === 1 || t <= 0) return waypoints[0];

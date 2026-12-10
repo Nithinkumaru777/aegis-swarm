@@ -1,5 +1,6 @@
 import type { MapNode, RoadEdge, SupplierDepot, Vehicle } from '../types.js';
 
+/** Lat/lng extent of the All-India theater, used to project cities onto the swarm grid. */
 export const INDIA_BOUNDS = {
   minLat: 7.5,
   maxLat: 35.5,
@@ -7,6 +8,7 @@ export const INDIA_BOUNDS = {
   maxLng: 96.0,
 } as const;
 
+/** Lat/lng extent of the Bengaluru metro theater. */
 export const BENGALURU_BOUNDS = {
   minLat: 12.82,
   maxLat: 13.13,
@@ -20,6 +22,7 @@ function projectIndia(lat: number, lng: number): { x: number; y: number } {
   return { x, y };
 }
 
+/** All-India theater: 16 cities projected onto the swarm grid. */
 export function createIndiaNodes(): MapNode[] {
   const cities: Array<Omit<MapNode, 'x' | 'y'>> = [
     { id: 'srinagar', name: 'Srinagar Rescue Post', type: 'shelter', lat: 34.0837, lng: 74.7973, zone: 'North', populationAffected: 1120 },
@@ -43,6 +46,7 @@ export function createIndiaNodes(): MapNode[] {
   return cities.map((c) => ({ ...c, ...projectIndia(c.lat, c.lng) }));
 }
 
+/** National highway corridors between the All-India cities. */
 export function createIndiaEdges(): RoadEdge[] {
   const raw: Array<[string, string, number, number]> = [
     ['srinagar', 'delhi', 810, 62],
@@ -87,6 +91,7 @@ export function createIndiaEdges(): RoadEdge[] {
   }));
 }
 
+/** All-India regional supplier depots. */
 export function createIndiaDepots(): SupplierDepot[] {
   return [
     {
@@ -132,6 +137,7 @@ export function createIndiaDepots(): SupplierDepot[] {
   ];
 }
 
+/** All-India seed fleet, parked at their home depots. */
 export function createIndiaVehicles(nodes: MapNode[]): Vehicle[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const pos = (nodeId: string) => {

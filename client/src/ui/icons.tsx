@@ -182,6 +182,7 @@ export function IconSpark({ className = DEFAULT_SIZE, busy = false }: IconProps 
   );
 }
 
+/** Disclosure chevron that rotates when open. */
 export function IconChevron({ className = DEFAULT_SIZE, open }: IconProps & { open: boolean }) {
   return (
     <m.svg {...SVG} className={className} initial={false} animate={{ rotate: open ? 180 : 0 }} transition={SPRING}>
@@ -190,6 +191,7 @@ export function IconChevron({ className = DEFAULT_SIZE, open }: IconProps & { op
   );
 }
 
+/** Close / dismiss cross. */
 export function IconClose({ className = DEFAULT_SIZE }: IconProps) {
   return (
     <m.svg {...SVG} className={className} variants={{ rest: { rotate: 0 }, hover: { rotate: 90 }, tap: { scale: 0.8 } }} transition={SPRING}>
@@ -214,6 +216,7 @@ export function IconSatellite({ className = DEFAULT_SIZE }: IconProps) {
   );
 }
 
+/** Clear-weather preset icon. */
 export function IconSun({ className = DEFAULT_SIZE }: IconProps) {
   return (
     <m.svg {...SVG} className={className}>
@@ -227,6 +230,7 @@ export function IconSun({ className = DEFAULT_SIZE }: IconProps) {
   );
 }
 
+/** Monsoon preset icon. */
 export function IconRain({ className = DEFAULT_SIZE }: IconProps) {
   return (
     <m.svg {...SVG} className={className}>
@@ -239,6 +243,7 @@ export function IconRain({ className = DEFAULT_SIZE }: IconProps) {
   );
 }
 
+/** Cyclone preset icon. */
 export function IconCyclone({ className = DEFAULT_SIZE }: IconProps) {
   return (
     <m.svg
@@ -266,6 +271,7 @@ export function IconManifest({ className = DEFAULT_SIZE }: IconProps) {
   );
 }
 
+/** Regional depot tab icon. */
 export function IconDepot({ className = DEFAULT_SIZE }: IconProps) {
   return (
     <m.svg {...SVG} className={className}>
@@ -276,6 +282,7 @@ export function IconDepot({ className = DEFAULT_SIZE }: IconProps) {
   );
 }
 
+/** Autonomous fleet tab icon. */
 export function IconDrone({ className = DEFAULT_SIZE }: IconProps) {
   const rotor: Variants = {
     rest: { rotate: 0 },

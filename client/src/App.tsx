@@ -28,6 +28,7 @@ async function api<T = unknown>(method: 'GET' | 'POST' | 'DELETE', url: string, 
 
 const SPEEDS = [1, 2, 4] as const;
 
+/** AEGIS command board: subscribes to the swarm (SSE, or polling on serverless) and wires every panel to the API. */
 export default function App() {
   const [snapshot, setSnapshot] = useState<SwarmSnapshot | null>(null);
   const [connected, setConnected] = useState(false);

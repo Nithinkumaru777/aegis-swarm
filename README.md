@@ -3,7 +3,9 @@
 > **PromptWars x NIAT-SVYASA Hackathon Submission**  
 > **Chosen Vertical:** Autonomous Emergency Response & Supply Chain Logistics Swarm  
 > **Domain:** Emergency Management · Supply Chain Logistics · Resource Optimisation · Multi-Agent Collaboration  
-> **Built With:** Google Antigravity · Google Gemini 2.5 Flash API · Google Cloud Run · Google Cloud Build · Google Cloud Secret Manager · Google Fonts
+> **Built With:** Google Antigravity · Google Gemini 2.5 Flash API · Google Maps Platform (Routes v2, Geocoding, Map tiles) · Google Weather API · Google Cloud Run · Google Cloud Build · Google Cloud Secret Manager · Google Fonts
+>
+> **Live demo:** [https://aegis-swarm-one.vercel.app/](https://aegis-swarm-one.vercel.app/) · **Repository:** [github.com/Nithinkumaru777/aegis-swarm](https://github.com/Nithinkumaru777/aegis-swarm)
 
 ---
 
@@ -11,7 +13,7 @@
 
 **Autonomous Emergency Response & Supply Chain Logistics Swarm**
 
-During natural disasters such as urban floods, cyclones, or landslides, relief operations frequently stall due to broken road corridors, fragmented supplier inventory visibility, and slow manual vehicle dispatch. **AEGIS Swarm** is an AI-powered, real-time multi-agent command platform that continuously monitors weather and vehicle locations, matches regional supplier stocks, computes hazard-avoiding safe routes, and autonomously coordinates relief deliveries across a 16-sector Bengaluru emergency grid.
+During natural disasters such as urban floods, cyclones, or landslides, relief operations frequently stall due to broken road corridors, fragmented supplier inventory visibility, and slow manual vehicle dispatch. **AEGIS Swarm** is an AI-powered, real-time multi-agent command platform that continuously monitors weather and vehicle locations, matches regional supplier stocks, computes hazard-avoiding safe routes, and autonomously coordinates relief deliveries across two switchable theaters: an **All-India national grid** (16 cities linked by real highway corridors) and a **16-sector Bengaluru metro grid**.
 
 ---
 
@@ -21,7 +23,7 @@ AEGIS Swarm uses a **5-agent collaborative architecture** communicating over a s
 
 | Specialized Agent | Core Responsibility | Decision Logic |
 |---|---|---|
-| **WeatherSentinel** (`weatherAgent.ts`) | Continuous weather monitoring & hazard mapping | Polls live **Open-Meteo** telemetry for Bengaluru (`12.9716°N, 77.5946°E`) with disaster presets (`clear`, `monsoon`, `cyclone`). Projects circular hazard zones onto road segments using exact point-to-segment geometry. |
+| **WeatherSentinel** (`weatherAgent.ts`) | Continuous weather monitoring & hazard mapping | Pulls live current conditions and a 24-hour rainfall forecast from the **Google Weather API** (Open-Meteo fallback) for the active theater, with disaster presets (`clear`, `monsoon`, `cyclone`). Projects circular hazard zones onto road segments using exact point-to-segment geometry. |
 | **InventoryScout** (`inventoryAgent.ts`) | Regional supplier matching & stock control | Evaluates 5 regional depots across 5 supply types (`medical`, `water`, `food`, `rescue`, `power`) using a weighted score: **55% stock coverage + 30% proximity + 15% supplier reliability**. Performs atomic reserve → commit / release operations. |
 | **SafeRoutePathfinder** (`routingAgent.ts`) | Hazard-aware safe routing | Runs **A\* shortest-safe-path search** with vehicle-capability-aware edge weights: standard trucks avoid `flooded` and `blocked` edges (`∞` cost), amphibious units traverse `flooded` corridors safely, and medical drones bypass both floods and roadblocks aerially. |
 | **FleetDispatcher** (`fleetAgent.ts`) | Vehicle selection, GPS telemetry & rerouting | Assigns optimal idle vehicles (`truck`, `amphibious`, `drone`) based on payload fit, priority urgency, ETA, and fuel/battery level. Continuously checks remaining route segments and triggers **autonomous mid-transit rerouting** the instant a new hazard blocks a corridor. |
@@ -33,11 +35,13 @@ AEGIS Swarm uses a **5-agent collaborative architecture** communicating over a s
 
 ### Architecture
 ```text
-[React + Tailwind Tactical Command UI]  <-- Server-Sent Events (/api/stream) -->  [Express + TypeScript API]
-   • Interactive 16-Node Bengaluru SVG Grid                                           • Helmet + Rate Limit + Zod
-   • Click-to-Drop Live Hazard Zones                                                  • 5-Agent SwarmEngine
-   • Natural-Language AI Mission Dispatch                                             • Open-Meteo Live Weather
-   • Live Agent Reasoning Bus (ARIA live)                                             • Optional Gemini 2.5 Flash
+[React + Tailwind Tactical Command UI]  <-- SSE /api/stream (Cloud Run) -->  [Express + TypeScript API]
+                                         <-- polling /api/state?advance=1 (Vercel serverless) -->
+   • All-India + Bengaluru theaters                                         • Helmet CSP + Rate Limit + Zod
+   • Live Google Map (Leaflet) + SVG blueprint                              • 5-Agent SwarmEngine
+   • Click-to-Drop Live Hazard Zones                                        • Google Weather / Open-Meteo
+   • Natural-Language AI Mission Dispatch                                   • Google Routes v2 / Geocoding
+   • Live Agent Reasoning Bus (ARIA live)                                   • Optional Gemini 2.5 Flash
    • Orders / Regional Depots / Fleet Telemetry
 ```
 
@@ -53,8 +57,8 @@ A collapsible **30-second demo guide** at the top of the board walks first-time 
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/health` | Liveness probe (used by the Docker `HEALTHCHECK`) |
-| `GET` | `/api/state` | Full swarm snapshot (nodes, edges, hazards, fleet, orders, depots, metrics) |
-| `GET` | `/api/stream` | Server-Sent Events: a snapshot every tick |
+| `GET` | `/api/state` | Full swarm snapshot (nodes, edges, hazards, fleet, orders, depots, metrics). On Vercel, `?advance=1` steps the clock (at most once per 900 ms) |
+| `GET` | `/api/stream` | Server-Sent Events: a snapshot every tick (returns `501` on Vercel, where the client falls back to polling) |
 | `GET` | `/api/briefing` | AI (Gemini) or deterministic executive briefing |
 | `GET` | `/api/report` | Downloadable Markdown (`?format=json` for JSON) After-Action Incident Report |
 | `POST` | `/api/ai/scan-floods` | Scans live multi-city weather, issues AI flood alert, and auto-deploys nearest relief |
@@ -67,15 +71,16 @@ A collapsible **30-second demo guide** at the top of the board walks first-time 
 | `DELETE` | `/api/hazards/:id` | Clear a hazard and reopen its roads |
 | `POST` | `/api/weather` | `{ preset: "live" \| "clear" \| "monsoon" \| "cyclone" }` |
 | `POST` | `/api/simulation/control` | `{ running?, speedMultiplier? }` (0.5–4; the UI offers 1x, 2x, 4x) |
-| `POST` | `/api/simulation/reset` | Restore the Bengaluru monsoon baseline |
+| `POST` | `/api/simulation/reset` | Restore the active theater's monsoon baseline (optional `X-Admin-Token` gate) |
 
-All bodies are validated with Zod strict schemas; errors return `{ error }` with 400, 404, 409, 413 or 429.
+All bodies are validated with Zod strict schemas; errors return `{ error }` with 400, 401, 404, 409, 413 or 429.
 
 ---
 
 ## 4. Assumptions Made
 
-- **Geographic Scope:** Modeled on a representative 16-node, 34-corridor Bengaluru metropolitan emergency grid (including NIAT-SVYASA / Kengeri, Bellandur, Koramangala, Whitefield, Yelahanka, Peenya, Yeshwanthpur, KR Puram, and Electronic City) with realistic inter-sector distances and speeds.
+- **Geographic Scope:** Two theaters: an All-India national grid of 16 cities joined by highway corridors, and a representative 16-node, 34-corridor Bengaluru metropolitan grid (including NIAT-SVYASA / Kengeri, Bellandur, Koramangala, Whitefield, Yelahanka, Peenya, Yeshwanthpur, KR Puram, and Electronic City) with realistic distances and speeds.
+- **Serverless State:** On Vercel each warm function instance holds its own in-memory swarm and polling clients drive its clock; for one shared, always-on simulation use the Cloud Run deployment.
 - **Telemetry & Time Scale:** Simulation ticks advance vehicle positions at an accelerated time scale (configurable `1x`, `2x`, `4x`) so full dispatch, rerouting, and delivery lifecycles can be observed live during a 3-minute hackathon demo.
 - **External API Resilience:** Live weather uses Open-Meteo (zero API key required) with graceful fallback to monsoon telemetry if offline. Optional Gemini AI (`GEMINI_API_KEY`) enhances NL command parsing and situation briefings while deterministic fallback guarantees zero-downtime operation.
 - **State Persistence:** Uses fast in-memory state with atomic inventory reservations and reset capability for clean, reproducible multi-agent demonstrations without external database setup overhead.
@@ -85,7 +90,7 @@ All bodies are validated with Zod strict schemas; errors return `{ error }` with
 ## 5. Local Development & Testing
 
 ### Prerequisites
-- Node.js 20+ (`v24.x` tested)
+- Node.js 22.12+ (`v24.x` tested; required by Vitest 5)
 
 ### Run Locally
 ```bash
@@ -122,8 +127,8 @@ Optional hardening: set `ADMIN_TOKEN` to require an `X-Admin-Token` header on `P
 | **Code Quality** | Strict TypeScript across `server/` and `client/`, ESLint (`0` warnings), modular 5-agent architecture, zero dead code, centralized Zod schemas (`server/src/schemas.ts`), Google Cloud Build CI (`cloudbuild.yaml`). |
 | **Problem Statement Alignment** | Pan-India (16 cities) + Bengaluru Metro live weather & 24h forecast, AI flood detection & auto-deploy, curved highway vehicle telemetry, regional depot scoring & split-convoy dispatch, A\* safe routing, autonomous mid-transit rerouting & cutoff drone handoff. |
 | **Security** | Helmet strict CSP, express-rate-limit, strict Zod validation on all inputs/queries/LLM outputs, HTML/XSS escaping on dynamic map popups & pins, `X-Goog-Api-Key` header auth (zero keys in URLs), non-root Docker user, **0 `npm audit` vulnerabilities**. |
-| **Efficiency** | Binary `MinHeap` `O(E log V)` A\* search, single-serialization SSE fan-out, Vite vendor chunk splitting (zero >500 KB chunks), HTTP `Cache-Control` on road geometry, memoized React state, 12 MB production runtime image. |
-| **Testing** | **71 automated Vitest tests across 10 suites** spanning server agents, edge cases, Google API security & contract mocks, API hardening, real-process `SIGTERM` shutdown, map geometry, and client XSS/geo/fleet helpers. |
+| **Efficiency** | Binary `MinHeap` `O(E log V)` A\* search, single-serialization SSE fan-out, Vite vendor chunk splitting (zero >500 KB chunks), HTTP `Cache-Control` on road geometry, memoized React state, only 5 runtime dependencies (~12 MB `node_modules` in the production image). |
+| **Testing** | **80 automated Vitest tests across 12 suites** spanning server agents, edge cases, Google API security & contract mocks, API hardening, Vercel polling path, real-process `SIGTERM` shutdown, map geometry, client XSS/geo/fleet helpers, and DOM accessibility tests (Testing Library + jsdom). |
 | **Accessibility** | WCAG AA contrast, semantic landmarks, ARIA `role="region"` & `aria-live="polite"` feeds/toasts, `Escape` key cancel, `ArrowLeft`/`ArrowRight` tab navigation, descriptive external-link labels, visible `:focus-visible` rings, and `prefers-reduced-motion` support. |
 
 ---
@@ -151,3 +156,13 @@ gcloud run services update aegis-swarm \
   --region asia-south1 \
   --set-secrets GEMINI_API_KEY=gemini-key:latest
 ```
+
+## 8. Deploy to Vercel (live demo)
+
+The live demo at [https://aegis-swarm-one.vercel.app/](https://aegis-swarm-one.vercel.app/) is deployed from `main`. `vercel.json` builds the SPA into `dist/client` and rewrites every `/api/*` call to the serverless Express adapter in `api/index.ts`. Serverless functions cannot hold an SSE stream or a background timer, so on Vercel (`VERCEL=1`) `/api/stream` returns `501` and the client automatically switches to polling `GET /api/state?advance=1`, which advances the simulation at most once every 900 ms.
+
+```bash
+npx vercel --prod
+```
+
+Set any optional keys (`GEMINI_API_KEY`, `GOOGLE_MAPS_API_KEY`, `GOOGLE_WEATHER_API_KEY`) under Project → Settings → Environment Variables.

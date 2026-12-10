@@ -6,4 +6,5 @@ import { createApp } from '../server/src/app.js';
 const engine = new SwarmEngine(false, 'india');
 const { app } = createApp(engine);
 
+/** Vercel serverless handler: the full Express API (validation, security headers, rate limits) over one in-memory swarm. */
 export default app;

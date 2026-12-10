@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { HoldKey, KeyGroup } from './controls';
 
 afterEach(() => {
@@ -69,7 +69,7 @@ describe('HoldKey (DOM)', () => {
     const key = screen.getByRole('button', { name: 'Reset simulation' });
 
     fireEvent.keyDown(key, { key: ' ' });
-    anim.onfinish?.();
+    act(() => anim.onfinish?.());
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 });
