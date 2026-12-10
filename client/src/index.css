@@ -1,0 +1,235 @@
+@import "tailwindcss";
+
+/*
+ * AEGIS · Civil-defence transit board.
+ * Colour follows ISO 3864 safety semantics:
+ *   yellow  = warning / hazard location (with ink) and the live route line
+ *   red     = prohibition, blocked, critical
+ *   green   = safe condition: shelters, delivered, escape routes
+ *   blue    = information / mandatory: the network board itself
+ * Chrome is concrete + signal white + ink. TSX never carries a hex value.
+ */
+@theme {
+  --color-concrete: #d9dad4;
+  --color-panel: #f2f2ee;
+  --color-ink: #141518;
+  --color-ink-2: #505359; /* 6.9:1 on panel */
+  --color-blue: #0c3a88; /* signal blue: the network board */
+  --color-yellow: #ffc21a; /* signal yellow */
+  --color-red: #d4231b; /* signal red, 4.6:1 on panel */
+  --color-green: #0b7650; /* signal green, 5.4:1 on panel */
+
+  --color-rule: color-mix(in oklab, var(--color-ink) 14%, transparent);
+  --color-rule-strong: color-mix(in oklab, var(--color-ink) 32%, transparent);
+  --color-blue-deep: color-mix(in oklab, var(--color-blue) 72%, var(--color-ink));
+  --color-on-blue: color-mix(in oklab, var(--color-panel) 92%, var(--color-blue));
+
+  --font-sans: 'Overpass', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Overpass Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+html {
+  background: var(--color-concrete);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  background-color: var(--color-concrete);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fine cast-concrete speckle: two offset dot fields, no images. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(color-mix(in oklab, var(--color-ink) 9%, transparent) 0.6px, transparent 0.8px),
+    radial-gradient(color-mix(in oklab, var(--color-panel) 60%, transparent) 0.6px, transparent 0.8px);
+  background-size: 7px 7px, 11px 11px;
+  background-position: 0 0, 3px 5px;
+}
+
+::selection {
+  background: var(--color-yellow);
+  color: var(--color-ink);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ISO yellow/black hazard marking. --tape-size sets the stripe pitch. */
+.hazard-tape {
+  --tape-size: 14px;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-yellow) 0 var(--tape-size),
+    var(--color-ink) var(--tape-size) calc(var(--tape-size) * 2)
+  );
+  background-size: calc(var(--tape-size) * 2.8284) calc(var(--tape-size) * 2.8284);
+}
+.hazard-tape.is-live {
+  animation: tape-crawl 0.9s linear infinite;
+}
+@keyframes tape-crawl {
+  to { background-position: calc(var(--tape-size) * 2.8284) 0; }
+}
+
+/* Perforated edge for printed tickets (toasts, briefing). */
+.perforated {
+  -webkit-mask: radial-gradient(circle 4px at 50% 100%, transparent 98%, #000) 0 0 / 14px 100% repeat-x;
+  mask: radial-gradient(circle 4px at 50% 100%, transparent 98%, #000) 0 0 / 14px 100% repeat-x;
+}
+
+/* ---------- Keyframes ---------- */
+
+@keyframes route-march {
+  to { stroke-dashoffset: -24; }
+}
+.anim-march { animation: route-march 1s linear infinite; }
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.anim-rotor,
+.anim-spin,
+.anim-spin-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.anim-rotor { animation: spin 0.15s linear infinite; }
+.anim-spin { animation: spin 2.2s linear infinite; }
+.anim-spin-slow { animation: spin 14s linear infinite; }
+
+@keyframes sonar {
+  0% { transform: scale(0.2); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+.anim-sonar {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: sonar 2.4s cubic-bezier(0.1, 0.6, 0.3, 1) infinite;
+}
+
+@keyframes hatch {
+  to { transform: translateX(12px); }
+}
+.anim-hatch { animation: hatch 1.2s linear infinite; }
+
+@keyframes wake {
+  0% { transform: scale(0.4); opacity: 0.9; }
+  100% { transform: scale(1.5, 1.15); opacity: 0; }
+}
+.anim-wake {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wake 1.4s ease-out infinite;
+}
+
+@keyframes beam {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 0.22; }
+}
+.anim-beam { animation: beam 1.6s steps(8) infinite; }
+
+@keyframes breathe {
+  0%, 100% { opacity: 0.4; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+.anim-breathe {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: breathe 2s ease-in-out infinite;
+}
+
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  51%, 100% { opacity: 0.12; }
+}
+.anim-blink { animation: blink 1s steps(1) infinite; }
+
+/* Split-flap leaf: drops from the top hinge. */
+@keyframes flap {
+  from { transform: rotateX(88deg); filter: brightness(1.6); }
+  to { transform: rotateX(0); filter: none; }
+}
+.flap-leaf.is-flipping { animation: flap 95ms ease-in both; }
+
+/* Agent-glyph loops (radio log channel keys). */
+@keyframes needle {
+  0%, 100% { transform: rotate(-28deg); }
+  50% { transform: rotate(32deg); }
+}
+.anim-needle { animation: needle 1.9s ease-in-out infinite; }
+@keyframes scan {
+  0% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(8px); opacity: 0.2; }
+}
+.anim-scan { animation: scan 1.1s ease-in infinite; }
+@keyframes slide {
+  0% { transform: translateX(-2px); opacity: 0.3; }
+  60% { opacity: 1; }
+  100% { transform: translateX(2.5px); opacity: 0; }
+}
+.anim-slide { animation: slide 0.9s ease-out infinite; }
+.anim-dash { stroke-dasharray: 2 1.5; animation: route-march 1.6s linear infinite; }
+
+/* ---------- Accessibility ---------- */
+
+:focus-visible {
+  outline: 3px solid var(--color-blue);
+  outline-offset: 2px;
+}
+.on-dark :focus-visible,
+.on-dark:focus-visible {
+  outline-color: var(--color-yellow);
+}
+
+.map-focusable:focus {
+  outline: none;
+}
+.map-focusable .focus-ring {
+  stroke: transparent;
+}
+.map-focusable:focus-visible .focus-ring {
+  stroke: var(--color-yellow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Form + scrollbar details ---------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rule-strong) transparent;
+}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--color-rule-strong); }
+::-webkit-scrollbar-track { background: transparent; }
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
