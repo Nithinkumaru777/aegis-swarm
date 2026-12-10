@@ -8,10 +8,11 @@ import { AgentFeed } from './components/AgentFeed';
 import { DispatchPanel } from './components/DispatchPanel';
 import { InventoryFleetDrawer } from './components/InventoryFleetDrawer';
 import { DemoGuide } from './components/DemoGuide';
+import { AlertBanners, type FloodAlertState } from './components/AlertBanners';
 import { Bar, HoldKey, Key, KeyGroup, cx } from './ui/controls';
 import { Gauge, IstClock, RollingDigits, SplitFlap, useSpringAttr } from './ui/readouts';
 import { Label, Panel } from './ui/Panel';
-import { IconClose, IconPlayPause, IconRadarReset, IconSpark } from './ui/icons';
+import { IconPlayPause, IconRadarReset, IconSpark } from './ui/icons';
 import { SPRING } from './ui/motion';
 
 /** JSON fetch that throws the server's `error` message on any non-2xx response. */
@@ -39,15 +40,7 @@ export default function App() {
   const [briefing, setBriefing] = useState<{ text: string; source: string } | null>(null);
   const [loadingBriefing, setLoadingBriefing] = useState(false);
   const [scanningFloods, setScanningFloods] = useState(false);
-  const [floodAlert, setFloodAlert] = useState<{
-    alertMessage: string;
-    targetName: string;
-    nearestDepotName: string;
-    floodRiskIndex: number;
-    analysisSource: string;
-    weatherProvider: string;
-    topRiskCities: Array<{ nodeId: string; cityName: string; floodRiskIndex: number; precipitationMm: number; forecast24hMm: number }>;
-  } | null>(null);
+  const [floodAlert, setFloodAlert] = useState<FloodAlertState | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string; error: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -129,7 +122,20 @@ export default function App() {
       };
     };
 
-    connect();
+    // Inspect /api/health first so serverless deployments (e.g. Vercel) skip /api/stream and avoid 501 console errors
+    void (async () => {
+      try {
+        const health = await api<{ serverless?: boolean }>('GET', '/api/health');
+        if (cancelled) return;
+        if (health.serverless) {
+          startPolling();
+          return;
+        }
+      } catch {
+        // Proceed with SSE connect attempt if health probe fails
+      }
+      connect();
+    })();
     return () => {
       cancelled = true;
       es?.close();
@@ -495,65 +501,12 @@ export default function App() {
 
         <DemoGuide />
 
-        <AnimatePresence initial={false}>
-          {floodAlert && (
-            <m.div key="flood-alert" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={SPRING} className="overflow-hidden pb-1 pr-1">
-              <Panel
-                label="Live AI Flood Forecast & Auto-Deploy Alert"
-                plate="AL"
-                title="AI Flood Forecast & Area Alert"
-                meta={`${floodAlert.analysisSource} · ${floodAlert.weatherProvider}`}
-                actions={
-                  <Key tone="paper" size="sm" onClick={() => setFloodAlert(null)} aria-label="Dismiss flood alert" icon={<IconClose />}>
-                    Dismiss
-                  </Key>
-                }
-              >
-                <div className="space-y-3 p-4">
-                  <p className="border-l-4 border-red bg-red/10 px-3 py-2 font-mono text-[12px] font-bold text-ink">
-                    {floodAlert.alertMessage}
-                  </p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                    {floodAlert.topRiskCities.map((c) => (
-                      <div key={c.nodeId} className="border-[1.5px] border-ink bg-concrete px-3 py-2 font-mono text-[11px]">
-                        <div className="font-extrabold text-ink">{c.cityName}</div>
-                        <div className="mt-1 flex items-center justify-between text-[10px]">
-                          <span className={c.floodRiskIndex >= 65 ? 'font-bold text-red' : 'text-ink-2'}>
-                            Risk {c.floodRiskIndex}/100
-                          </span>
-                          <span className="text-ink-2">
-                            {c.precipitationMm}mm · 24h {c.forecast24hMm}mm
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </Panel>
-            </m.div>
-          )}
-        </AnimatePresence>
-
-        <AnimatePresence initial={false}>
-          {briefing && (
-            <m.div key="briefing" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={SPRING} className="overflow-hidden pb-1 pr-1">
-              <Panel
-                label="AI Executive Situation Briefing"
-                plate="AI"
-                variant="ink"
-                title="Executive situation briefing"
-                meta={`Source · ${briefing.source}`}
-                actions={
-                  <Key tone="paper" size="sm" onClick={() => setBriefing(null)} aria-label="Dismiss situation briefing" icon={<IconClose />}>
-                    Dismiss
-                  </Key>
-                }
-              >
-                <Teleprint text={briefing.text} />
-              </Panel>
-            </m.div>
-          )}
-        </AnimatePresence>
+        <AlertBanners
+          floodAlert={floodAlert}
+          briefing={briefing}
+          onDismissFloodAlert={() => setFloodAlert(null)}
+          onDismissBriefing={() => setBriefing(null)}
+        />
 
         <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-12">
           <div className="min-w-0 space-y-7 lg:col-span-8">
@@ -568,8 +521,8 @@ export default function App() {
                   value={mapMode}
                   onChange={setMapMode}
                   options={[
-                    { value: 'google' as const, label: 'Live Google Map', ariaLabel: 'Live interactive Google Map view' },
-                    { value: 'blueprint' as const, label: 'Blueprint Grid', ariaLabel: 'Tactical SVG blueprint view' },
+                    { value: 'google' as const, label: 'Live Google Map', ariaLabel: 'Live Google Map view' },
+                    { value: 'blueprint' as const, label: 'Blueprint Grid', ariaLabel: 'Blueprint Grid view' },
                   ]}
                 />
               </div>
@@ -800,28 +753,6 @@ function Ticket({ text, error }: { text: string; error: boolean }) {
       </div>
       <p className="px-3 pt-2 text-[13.5px] leading-snug font-bold">{error ? `Error: ${text}` : text}</p>
     </m.div>
-  );
-}
-
-/** Briefing text arrives line by line, like a teleprinter feeding paper. */
-function Teleprint({ text }: { text: string }) {
-  const lines = text.split('\n');
-  return (
-    <div className="bg-panel bg-[repeating-linear-gradient(to_bottom,transparent_0_27px,var(--color-rule)_27px_28px)] px-5 py-4">
-      <pre className="max-w-[96ch] whitespace-pre-wrap font-mono text-[13px] leading-[28px] text-ink">
-        {lines.map((line, i) => (
-          <m.span
-            key={i}
-            className="block min-h-[28px]"
-            initial={{ opacity: 0, clipPath: 'inset(0 100% 0 0)' }}
-            animate={{ opacity: 1, clipPath: 'inset(0 0% 0 0)' }}
-            transition={{ duration: 0.45, delay: Math.min(i, 18) * 0.07, ease: [0.2, 0.8, 0.2, 1] }}
-          >
-            {line || ' '}
-          </m.span>
-        ))}
-      </pre>
-    </div>
   );
 }
 

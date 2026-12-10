@@ -1,5 +1,6 @@
 import type { MapNode, OrderPriority, RoadEdge, Vehicle } from '../types.js';
-import { combineLegs, RoutingAgent, type RouteResult } from './routingAgent.js';
+import type { IRoutingAgent } from './contracts.js';
+import { combineLegs, type RouteResult } from './routingAgent.js';
 
 export interface VehicleAssignment {
   vehicle: Vehicle;
@@ -16,7 +17,7 @@ const edgeKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
  * advances live telemetry positions, and detects mid-transit hazards requiring rerouting.
  */
 export class FleetAgent {
-  constructor(private readonly routingAgent: RoutingAgent) {}
+  constructor(private readonly routingAgent: IRoutingAgent) {}
 
   selectBestVehicle(
     depotNodeId: string,

@@ -17,7 +17,7 @@ describe('DemoGuide (DOM)', () => {
 
   it('collapses to a pill, persists the choice, and keeps keyboard focus on the replacement control', () => {
     const { unmount } = render(<DemoGuide />);
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse demo guide' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 30-second demo guide' }));
 
     const pill = screen.getByRole('button', { name: /30-second demo guide/ });
     expect(document.activeElement).toBe(pill);
@@ -31,7 +31,7 @@ describe('DemoGuide (DOM)', () => {
     expect(screen.getByRole('button', { name: /30-second demo guide/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /30-second demo guide/ }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Collapse demo guide' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Hide 30-second demo guide' }));
     expect(localStorage.getItem(GUIDE_KEY)).toBe('0');
   });
 });

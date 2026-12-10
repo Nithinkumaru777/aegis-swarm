@@ -36,6 +36,16 @@ import { InventoryAgent } from './inventoryAgent.js';
 import { combineLegs, RoutingAgent, type RouteResult } from './routingAgent.js';
 import { FleetAgent } from './fleetAgent.js';
 import { GeminiService } from './geminiService.js';
+import type {
+  IFleetAgent,
+  IGeminiService,
+  IInventoryAgent,
+  IRoutingAgent,
+  IWeatherAgent,
+  SwarmAgentDeps,
+} from './contracts.js';
+import { buildAfterActionReport, type AfterActionReport } from '../services/reportGenerator.js';
+import { findCutoffRescueCandidate, splitManifestForConvoy, sumSupplyUnits } from '../services/convoyPlanner.js';
 
 export interface CreateOrderInput {
   title: string;
@@ -66,20 +76,19 @@ const SHORTAGE_REASON = 'Awaiting regional depot replenishment for requested man
 const NO_VEHICLE_REASON =
   'All compatible vehicles currently deployed or corridors blocked; queued for next available unit.';
 
-const sumUnits = (supplies: Partial<Record<SupplyType, number>>) =>
-  Object.values(supplies).reduce<number>((sum, v) => sum + (v ?? 0), 0);
+const sumUnits = sumSupplyUnits;
 
 /**
- * SwarmOrchestrator & Multi-Agent Simulation Engine
- * Coordinates WeatherSentinel, InventoryScout, SafeRoutePathfinder, and FleetDispatcher
- * over an autonomous pub/sub decision loop.
+ * SwarmOrchestrator & Multi-Agent Simulation Engine.
+ * Depends on agent interfaces (SOLID Dependency Inversion) with concrete defaults,
+ * delegating report formatting and convoy planning to dedicated Single-Responsibility services.
  */
 export class SwarmEngine {
-  readonly weatherAgent = new WeatherAgent();
-  readonly inventoryAgent = new InventoryAgent();
-  readonly routingAgent = new RoutingAgent();
-  readonly fleetAgent = new FleetAgent(this.routingAgent);
-  readonly geminiService = new GeminiService();
+  readonly weatherAgent: IWeatherAgent;
+  readonly inventoryAgent: IInventoryAgent;
+  readonly routingAgent: IRoutingAgent;
+  readonly fleetAgent: IFleetAgent;
+  readonly geminiService: IGeminiService;
 
   private nodes: MapNode[] = [];
   private edges: RoadEdge[] = [];
@@ -100,7 +109,12 @@ export class SwarmEngine {
   private weatherSeq = 0;
   private timer: NodeJS.Timeout | null = null;
 
-  constructor(autoStart = false, initialTheater: TheaterId = 'bengaluru') {
+  constructor(autoStart = false, initialTheater: TheaterId = 'bengaluru', deps: Partial<SwarmAgentDeps> = {}) {
+    this.routingAgent = deps.routingAgent ?? new RoutingAgent();
+    this.weatherAgent = deps.weatherAgent ?? new WeatherAgent();
+    this.inventoryAgent = deps.inventoryAgent ?? new InventoryAgent();
+    this.fleetAgent = deps.fleetAgent ?? new FleetAgent(this.routingAgent);
+    this.geminiService = deps.geminiService ?? new GeminiService();
     this.theater = initialTheater;
     this.resetSimulation(false);
     if (autoStart) this.startLoop();
@@ -371,7 +385,7 @@ export class SwarmEngine {
     // Autonomous Split-Convoy: if a massive SOS exceeds any single vehicle's capacity,
     // split it into two coordinated convoy legs across the swarm.
     if (requestedTotal > maxFleetCapacity && activeCount + 2 <= MAX_ACTIVE_ORDERS) {
-      const [legA, legB] = this.splitManifestForConvoy(input.requestedSupplies, maxFleetCapacity);
+      const [legA, legB] = splitManifestForConvoy(input.requestedSupplies, maxFleetCapacity);
       if (sumUnits(legA) > 0 && sumUnits(legB) > 0) {
         this.logMessage(
           'SwarmOrchestrator',
@@ -868,147 +882,75 @@ export class SwarmEngine {
   }
 
   /** Generates a structured After-Action Incident Report in Markdown for emergency ops export. */
-  generateAfterActionReport(): { generatedAt: string; markdown: string; metrics: SwarmMetrics } {
-    const snap = this.getSnapshot();
-    const generatedAt = new Date().toISOString();
-    const lines = [
-      `# AEGIS Swarm — After-Action Emergency Logistics Report`,
-      ``,
-      `- **Generated:** ${generatedAt}`,
-      `- **Simulation Tick:** T${snap.tick} (${snap.running ? 'RUNNING' : 'PAUSED'}, ${snap.speedMultiplier}x)`,
-      `- **Weather Posture:** ${snap.weather.condition} (${snap.weather.precipitationMm} mm/h rain, ${snap.weather.windSpeedKmh} km/h wind, Flood Risk ${snap.weather.floodRiskIndex}/100, Source: ${snap.weather.source})`,
-      ``,
-      `## Operational KPIs`,
-      `| Metric | Value |`,
-      `|---|---|`,
-      `| Active Missions | ${snap.metrics.activeOrders} |`,
-      `| Deliveries Completed | ${snap.metrics.deliveredOrders} |`,
-      `| Total Supply Units Delivered | ${snap.metrics.totalUnitsDelivered} |`,
-      `| Autonomous Reroutes & Handoffs | ${snap.metrics.autonomousReroutes} |`,
-      `| Active Hazard Zones | ${snap.metrics.activeHazards} |`,
-      `| Fleet Utilization | ${snap.metrics.fleetUtilizationPct}% |`,
-      `| Swarm Efficiency Score | ${snap.metrics.swarmEfficiencyScore}/100 |`,
-      ``,
-      `## Relief Missions (${snap.orders.length})`,
-      ...snap.orders.map(
-        (o) =>
-          `- **[${o.status.toUpperCase()}]** ${o.title} (${o.totalUnits}u, priority: ${o.priority}) — Unit: ${o.assignedVehicleCallsign ?? 'Pending'}, Depot: ${o.assignedDepotName ?? 'Pending'}, Risk: ${o.riskScore}/100, Reroutes: ${o.rerouteCount}`
-      ),
-      ``,
-      `## Active Hazard Zones (${snap.hazards.length})`,
-      ...(snap.hazards.length > 0
-        ? snap.hazards.map(
-            (h) => `- **${h.name}** (${h.type.toUpperCase()} / ${h.severity}) — ${h.affectedEdgeIds.length} road corridors affected`
-          )
-        : [`- None currently active.`]),
-      ``,
-      `## Recent Multi-Agent Radio Transmissions (Last 10)`,
-      ...snap.messages
-        .slice(0, 10)
-        .map((m) => `- \`${m.timestamp}\` **${m.from} → ${m.to}** [${m.eventType}] ${m.summary} (${m.confidence}%)`),
-      ``,
-    ];
-
-    return { generatedAt, markdown: lines.join('\n'), metrics: snap.metrics };
-  }
-
-  private splitManifestForConvoy(
-    manifest: Partial<Record<SupplyType, number>>,
-    maxPerLeg: number
-  ): [Partial<Record<SupplyType, number>>, Partial<Record<SupplyType, number>>] {
-    const legA: Partial<Record<SupplyType, number>> = {};
-    const legB: Partial<Record<SupplyType, number>> = {};
-    let legATotal = 0;
-    const priorityOrder: SupplyType[] = ['medical', 'rescue', 'water', 'food', 'power'];
-    const targetHalf = Math.min(maxPerLeg, Math.ceil(sumUnits(manifest) / 2));
-
-    for (const key of priorityOrder) {
-      const qty = manifest[key] ?? 0;
-      if (qty <= 0) continue;
-      const room = Math.max(0, targetHalf - legATotal);
-      const takeA = Math.min(qty, room);
-      const takeB = qty - takeA;
-      if (takeA > 0) {
-        legA[key] = takeA;
-        legATotal += takeA;
-      }
-      if (takeB > 0) {
-        legB[key] = takeB;
-      }
-    }
-    return [legA, legB];
+  generateAfterActionReport(): AfterActionReport {
+    return buildAfterActionReport(this.getSnapshot());
   }
 
   private tryAutonomousCutoffHandoff(cutOffVehicle: Vehicle, order: ReliefOrder): boolean {
     const depotNodeId = this.depots.find((d) => d.id === order.assignedDepotId)?.nodeId;
     if (!depotNodeId) return false;
 
-    const candidates = this.vehicles.filter(
-      (v) =>
-        v.id !== cutOffVehicle.id &&
-        v.status === 'idle' &&
-        v.batteryOrFuelPct >= 20 &&
-        v.capacityUnits >= order.totalUnits &&
-        (v.canBypassRoadblock || v.canTraverseFlood)
+    const handoff = findCutoffRescueCandidate(
+      cutOffVehicle,
+      order,
+      depotNodeId,
+      this.vehicles,
+      this.nodes,
+      this.edges,
+      this.routingAgent
     );
+    if (!handoff) return false;
 
-    for (const rescue of candidates) {
-      const toDepot = this.routingAgent.findSafeRoute(rescue.currentNodeId, depotNodeId, this.nodes, this.edges, rescue);
-      const toTarget = this.routingAgent.findSafeRoute(depotNodeId, order.targetNodeId, this.nodes, this.edges, rescue);
-      const combined = combineLegs(toDepot, toTarget);
-      if (!combined.found) continue;
+    const { rescue, combined } = handoff;
 
-      // Release cut-off ground vehicle safely
-      cutOffVehicle.activeMissionId = null;
-      const retHome = this.routingAgent.findSafeRoute(
-        cutOffVehicle.currentNodeId,
-        cutOffVehicle.homeNodeId,
-        this.nodes,
-        this.edges,
-        cutOffVehicle
-      );
-      if (retHome.found && retHome.path.length > 1) {
-        cutOffVehicle.status = 'returning';
-        cutOffVehicle.route = retHome.path;
-        cutOffVehicle.routeSegmentIndex = 0;
-      } else {
-        this.parkVehicle(cutOffVehicle);
-      }
-
-      // Transfer mission to aerial/amphibious rescue unit
-      rescue.status = 'en_route';
-      rescue.activeMissionId = order.id;
-      rescue.route = combined.path;
-      rescue.routeSegmentIndex = 0;
-      rescue.segmentProgress = 0;
-      this.autonomousReroutes += 1;
-
-      Object.assign(order, {
-        status: 'rerouted',
-        assignedVehicleId: rescue.id,
-        assignedVehicleCallsign: rescue.callsign,
-        routeNodeIds: combined.path,
-        routeDistanceKm: combined.distanceKm,
-        etaMinutes: combined.etaMinutes,
-        riskScore: combined.riskScore,
-        rerouteCount: order.rerouteCount + 1,
-        updatedAt: new Date().toISOString(),
-        reasoning: `AUTONOMOUS HANDOFF (${cutOffVehicle.callsign} → ${rescue.callsign}): ${combined.reasoning}`,
-      } satisfies Partial<ReliefOrder>);
-
-      this.logMessage(
-        'SwarmOrchestrator',
-        'FleetDispatcher',
-        'SWARM_HANDOFF',
-        'warning',
-        `${cutOffVehicle.callsign} cut off — autonomously handed off "${order.title}" to ${rescue.callsign} (${rescue.type}) via safe corridor.`,
-        97,
-        { fromVehicle: cutOffVehicle.callsign, toVehicle: rescue.callsign, orderId: order.id }
-      );
-      return true;
+    // Release cut-off ground vehicle safely
+    cutOffVehicle.activeMissionId = null;
+    const retHome = this.routingAgent.findSafeRoute(
+      cutOffVehicle.currentNodeId,
+      cutOffVehicle.homeNodeId,
+      this.nodes,
+      this.edges,
+      cutOffVehicle
+    );
+    if (retHome.found && retHome.path.length > 1) {
+      cutOffVehicle.status = 'returning';
+      cutOffVehicle.route = retHome.path;
+      cutOffVehicle.routeSegmentIndex = 0;
+    } else {
+      this.parkVehicle(cutOffVehicle);
     }
 
-    return false;
+    // Transfer mission to aerial/amphibious rescue unit
+    rescue.status = 'en_route';
+    rescue.activeMissionId = order.id;
+    rescue.route = combined.path;
+    rescue.routeSegmentIndex = 0;
+    rescue.segmentProgress = 0;
+    this.autonomousReroutes += 1;
+
+    Object.assign(order, {
+      status: 'rerouted',
+      assignedVehicleId: rescue.id,
+      assignedVehicleCallsign: rescue.callsign,
+      routeNodeIds: combined.path,
+      routeDistanceKm: combined.distanceKm,
+      etaMinutes: combined.etaMinutes,
+      riskScore: combined.riskScore,
+      rerouteCount: order.rerouteCount + 1,
+      updatedAt: new Date().toISOString(),
+      reasoning: `AUTONOMOUS HANDOFF (${cutOffVehicle.callsign} → ${rescue.callsign}): ${combined.reasoning}`,
+    } satisfies Partial<ReliefOrder>);
+
+    this.logMessage(
+      'SwarmOrchestrator',
+      'FleetDispatcher',
+      'SWARM_HANDOFF',
+      'warning',
+      `${cutOffVehicle.callsign} cut off — autonomously handed off "${order.title}" to ${rescue.callsign} (${rescue.type}) via safe corridor.`,
+      97,
+      { fromVehicle: cutOffVehicle.callsign, toVehicle: rescue.callsign, orderId: order.id }
+    );
+    return true;
   }
 
   private broadcast(): void {

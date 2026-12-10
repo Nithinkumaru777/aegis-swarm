@@ -49,7 +49,7 @@ export function DemoGuide() {
         <span className="grid h-9 min-w-9 place-items-center bg-yellow px-1.5 font-mono text-[15px] font-bold leading-none text-ink">?</span>
         <h2 className="text-[15px] leading-none font-black tracking-[-0.01em] uppercase">Live demo · 30 seconds</h2>
         <span className="font-mono text-[11px] uppercase tracking-[0.04em] text-ink-2">Three steps for first-time operators</span>
-        <Key ref={swapRef} tone="paper" size="sm" className="ml-auto" onClick={() => toggle(false)} aria-expanded aria-controls="demo-guide" aria-label="Collapse demo guide" icon={<IconClose />}>
+        <Key ref={swapRef} tone="paper" size="sm" className="ml-auto" onClick={() => toggle(false)} aria-expanded aria-controls="demo-guide" aria-label="Hide 30-second demo guide" icon={<IconClose />}>
           Hide
         </Key>
       </div>

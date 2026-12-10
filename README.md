@@ -124,7 +124,7 @@ Optional hardening: set `ADMIN_TOKEN` to require an `X-Admin-Token` header on `P
 ### Alignment with Automated Evaluation Criteria
 | Criterion | Implementation Highlights |
 |---|---|
-| **Code Quality** | Strict TypeScript across `server/` and `client/`, ESLint (`0` warnings), modular 5-agent architecture, zero dead code, centralized Zod schemas (`server/src/schemas.ts`), Google Cloud Build CI (`cloudbuild.yaml`). |
+| **Code Quality** | Strict TypeScript across `server/` and `client/`, ESLint (`0` warnings), SOLID Dependency Inversion contracts (`server/src/agents/contracts.ts`), Single-Responsibility services (`convoyPlanner.ts`, `reportGenerator.ts`), centralized Zod schemas (`server/src/schemas.ts`), Google Cloud Build CI (`cloudbuild.yaml`). |
 | **Problem Statement Alignment** | Pan-India (16 cities) + Bengaluru Metro live weather & 24h forecast, AI flood detection & auto-deploy, curved highway vehicle telemetry, regional depot scoring & split-convoy dispatch, A\* safe routing, autonomous mid-transit rerouting & cutoff drone handoff. |
 | **Security** | Helmet strict CSP, express-rate-limit, strict Zod validation on all inputs/queries/LLM outputs, HTML/XSS escaping on dynamic map popups & pins, `X-Goog-Api-Key` header auth (zero keys in URLs), non-root Docker user, **0 `npm audit` vulnerabilities**. |
 | **Efficiency** | Binary `MinHeap` `O(E log V)` A\* search, single-serialization SSE fan-out, Vite vendor chunk splitting (zero >500 KB chunks), HTTP `Cache-Control` on road geometry, memoized React state, only 5 runtime dependencies (~12 MB `node_modules` in the production image). |

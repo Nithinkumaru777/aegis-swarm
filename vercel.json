@@ -4,6 +4,6 @@
   "outputDirectory": "dist/client",
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|robots\\.txt|assets/).*)", "destination": "/index.html" }
   ]
 }

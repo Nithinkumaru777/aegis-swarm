@@ -184,7 +184,7 @@ function Orders({ orders, vehicles }: { orders: ReliefOrder[]; vehicles: Vehicle
                     href={`https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(`${order.assignedDepotName}, India`)}&destination=${encodeURIComponent(`${order.targetName}, India`)}&travelmode=driving`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    aria-label={`Open turn-by-turn Google Maps route from ${order.assignedDepotName} to ${order.targetName} (opens in new tab)`}
+                    aria-label={`Google Maps Turn-by-Turn from ${order.assignedDepotName} to ${order.targetName} (opens in new tab)`}
                     className="mt-1 inline-block font-mono text-[10px] font-bold uppercase tracking-wider text-blue underline hover:text-ink focus-visible:outline focus-visible:outline-[2px] focus-visible:outline-offset-2 focus-visible:outline-blue"
                   >
                     Google Maps Turn-by-Turn ↗

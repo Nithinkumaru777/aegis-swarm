@@ -87,6 +87,16 @@ export function createApp(engine = new SwarmEngine(false)) {
     })
   );
 
+  /** Enforces constant-time X-Admin-Token authentication on sensitive simulation mutations when ADMIN_TOKEN is set. */
+  const requireAdminToken = (req: Request, res: Response, next: NextFunction) => {
+    const adminToken = process.env.ADMIN_TOKEN;
+    if (adminToken && !tokensMatch(req.get('x-admin-token'), adminToken)) {
+      res.status(401).json({ error: 'This sensitive operation requires a valid X-Admin-Token header' });
+      return;
+    }
+    next();
+  };
+
   app.get('/api/health', (_req, res) => {
     res.json({
       status: 'ok',
@@ -94,6 +104,7 @@ export function createApp(engine = new SwarmEngine(false)) {
       revision: process.env.K_REVISION ?? 'local',
       timestamp: new Date().toISOString(),
       geminiEnabled: engine.geminiService.isEnabled(),
+      serverless: process.env.VERCEL === '1',
     });
   });
 
@@ -186,7 +197,7 @@ export function createApp(engine = new SwarmEngine(false)) {
     res.status(201).json({ hazard, state: engine.getSnapshot() });
   });
 
-  app.delete('/api/hazards/:id', (req, res) => {
+  app.delete('/api/hazards/:id', requireAdminToken, (req, res) => {
     const idCheck = HazardIdSchema.safeParse(req.params.id);
     if (!idCheck.success || !engine.clearHazard(idCheck.data)) {
       res.status(404).json({ error: 'Active hazard not found' });
@@ -258,7 +269,7 @@ export function createApp(engine = new SwarmEngine(false)) {
     res.send(report.markdown);
   });
 
-  app.post('/api/simulation/control', (req, res) => {
+  app.post('/api/simulation/control', requireAdminToken, (req, res) => {
     const parsed = SimControlSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid control parameters' });
@@ -269,17 +280,11 @@ export function createApp(engine = new SwarmEngine(false)) {
     res.json({ state: engine.getSnapshot() });
   });
 
-  app.post('/api/simulation/reset', (req, res) => {
-    // Optional operator gate: with ADMIN_TOKEN set, a full reset needs a matching X-Admin-Token header.
-    const adminToken = process.env.ADMIN_TOKEN;
-    if (adminToken && !tokensMatch(req.get('x-admin-token'), adminToken)) {
-      res.status(401).json({ error: 'Reset requires a valid X-Admin-Token header' });
-      return;
-    }
+  app.post('/api/simulation/reset', requireAdminToken, (_req, res) => {
     res.json({ state: engine.resetSimulation(true) });
   });
 
-  app.post('/api/theater', (req, res) => {
+  app.post('/api/theater', requireAdminToken, (req, res) => {
     const parsed = TheaterSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid theater (expected "india" or "bengaluru")' });

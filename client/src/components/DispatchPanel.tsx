@@ -311,6 +311,7 @@ export const DispatchPanel: React.FC<DispatchPanelProps> = ({
               latched={dropHazardMode === 'flood'}
               led="yellow"
               aria-pressed={dropHazardMode === 'flood'}
+              aria-keyshortcuts={dropHazardMode === 'flood' ? 'Escape' : undefined}
               onClick={() => onToggleDropHazard(dropHazardMode === 'flood' ? null : 'flood')}
               icon={<IconWave active={dropHazardMode === 'flood'} />}
             >
@@ -322,6 +323,7 @@ export const DispatchPanel: React.FC<DispatchPanelProps> = ({
               latched={dropHazardMode === 'roadblock'}
               led="yellow"
               aria-pressed={dropHazardMode === 'roadblock'}
+              aria-keyshortcuts={dropHazardMode === 'roadblock' ? 'Escape' : undefined}
               onClick={() => onToggleDropHazard(dropHazardMode === 'roadblock' ? null : 'roadblock')}
               icon={<IconBlock active={dropHazardMode === 'roadblock'} />}
             >
