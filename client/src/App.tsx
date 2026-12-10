@@ -79,10 +79,34 @@ export default function App() {
   useEffect(() => {
     let es: EventSource | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let pollTimer: ReturnType<typeof setInterval> | null = null;
+    let sseFailures = 0;
+    let cancelled = false;
+
+    const startPolling = () => {
+      if (pollTimer || cancelled) return;
+      const poll = async () => {
+        try {
+          const data = await api<SwarmSnapshot>('GET', '/api/state?advance=1');
+          if (!cancelled) {
+            setSnapshot(data);
+            setConnected(true);
+          }
+        } catch {
+          if (!cancelled) setConnected(false);
+        }
+      };
+      void poll();
+      pollTimer = setInterval(() => void poll(), 1200);
+    };
 
     const connect = () => {
+      if (cancelled) return;
       es = new EventSource('/api/stream');
-      es.onopen = () => setConnected(true);
+      es.onopen = () => {
+        sseFailures = 0;
+        setConnected(true);
+      };
       es.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data) as SwarmSnapshot;
@@ -92,16 +116,24 @@ export default function App() {
         }
       };
       es.onerror = () => {
-        setConnected(false);
         es?.close();
-        retryTimer = setTimeout(connect, 2000);
+        sseFailures += 1;
+        if (sseFailures >= 2) {
+          // Serverless host (e.g. Vercel): seamlessly switch to smooth state polling
+          startPolling();
+          return;
+        }
+        setConnected(false);
+        retryTimer = setTimeout(connect, 1200);
       };
     };
 
     connect();
     return () => {
+      cancelled = true;
       es?.close();
       if (retryTimer) clearTimeout(retryTimer);
+      if (pollTimer) clearInterval(pollTimer);
     };
   }, []);
 
@@ -122,19 +154,22 @@ export default function App() {
   const handleToggleRunning = () =>
     guard(async () => {
       if (!snapshot) return;
-      await api('POST', '/api/simulation/control', { running: !snapshot.running });
+      const res = await api<{ state: SwarmSnapshot }>('POST', '/api/simulation/control', { running: !snapshot.running });
+      setSnapshot(res.state);
       notify(snapshot.running ? 'Simulation paused. Agents hold position.' : 'Simulation resumed. Swarm agents back on the move.');
     });
 
   const handleSpeedChange = (speedMultiplier: number) =>
     guard(async () => {
-      await api('POST', '/api/simulation/control', { speedMultiplier });
+      const res = await api<{ state: SwarmSnapshot }>('POST', '/api/simulation/control', { speedMultiplier });
+      setSnapshot(res.state);
       notify(`Simulation speed set to ${speedMultiplier}x.`);
     });
 
   const handleReset = () =>
     guard(async () => {
-      await api('POST', '/api/simulation/reset');
+      const res = await api<{ state: SwarmSnapshot }>('POST', '/api/simulation/reset');
+      setSnapshot(res.state);
       setBriefing(null);
       setFloodAlert(null);
       setPinnedLocation(null);
@@ -147,7 +182,8 @@ export default function App() {
 
   const handleNaturalLanguageOrder = (prompt: string) =>
     guard(async () => {
-      const res = await api<{ order: ReliefOrder; parserSource: string }>('POST', '/api/orders/nl', { prompt });
+      const res = await api<{ order: ReliefOrder; parserSource: string; state: SwarmSnapshot }>('POST', '/api/orders/nl', { prompt });
+      setSnapshot(res.state);
       notify(`Swarm dispatched: ${res.order.title} (${res.parserSource})`);
     });
 
@@ -158,13 +194,14 @@ export default function App() {
     requestedSupplies: Partial<Record<SupplyType, number>>;
   }) =>
     guard(async () => {
-      const res = await api<{ order: ReliefOrder }>('POST', '/api/orders', payload);
+      const res = await api<{ order: ReliefOrder; state: SwarmSnapshot }>('POST', '/api/orders', payload);
+      setSnapshot(res.state);
       notify(`SOS dispatched → ${res.order.targetName}`);
     });
 
   const handleMapDropHazard = (x: number, y: number, type: HazardType) =>
     guard(async () => {
-      await api('POST', '/api/hazards', {
+      const res = await api<{ state: SwarmSnapshot }>('POST', '/api/hazards', {
         name: `${type.charAt(0).toUpperCase() + type.slice(1)} Zone (${x},${y})`,
         type,
         severity: 'high',
@@ -172,6 +209,7 @@ export default function App() {
         y,
         radius: 66,
       });
+      setSnapshot(res.state);
       setDropHazardMode(null);
       notify(`Injected ${type} hazard — SafeRoutePathfinder evaluating active fleet reroutes.`);
     });
@@ -185,19 +223,22 @@ export default function App() {
     radius: number;
   }) =>
     guard(async () => {
-      await api('POST', '/api/hazards', preset);
+      const res = await api<{ state: SwarmSnapshot }>('POST', '/api/hazards', preset);
+      setSnapshot(res.state);
       notify(`Hazard injected: ${preset.name}`);
     });
 
   const handleClearHazard = (hazardId: string) =>
     guard(async () => {
-      await api('DELETE', `/api/hazards/${encodeURIComponent(hazardId)}`);
+      const res = await api<{ state: SwarmSnapshot }>('DELETE', `/api/hazards/${encodeURIComponent(hazardId)}`);
+      setSnapshot(res.state);
       notify('Hazard cleared — road corridors reopened.');
     });
 
   const handleWeatherPreset = (preset: 'live' | 'clear' | 'monsoon' | 'cyclone') =>
     guard(async () => {
-      await api('POST', '/api/weather', { preset });
+      const res = await api<{ state: SwarmSnapshot }>('POST', '/api/weather', { preset });
+      setSnapshot(res.state);
       notify(`Weather telemetry switched to ${preset.toUpperCase()}.`);
     });
 
@@ -215,6 +256,7 @@ export default function App() {
     setScanningFloods(true);
     await guard(async () => {
       const data = await api<{
+        state?: SwarmSnapshot;
         decision: {
           alertMessage: string;
           targetName: string;
@@ -226,6 +268,7 @@ export default function App() {
           topRiskCities: Array<{ nodeId: string; cityName: string; floodRiskIndex: number; precipitationMm: number; forecast24hMm: number }>;
         };
       }>('POST', '/api/ai/scan-floods');
+      if (data.state) setSnapshot(data.state);
       setFloodAlert(data.decision);
       setSelectedNodeId(data.decision.targetNodeId);
       notify(`AI Flood Alert: ${data.decision.targetName} (${data.decision.floodRiskIndex}% risk) — auto-deploying from ${data.decision.nearestDepotName}.`);
@@ -251,7 +294,8 @@ export default function App() {
 
   const handleSwitchTheater = (theater: TheaterId) =>
     guard(async () => {
-      await api('POST', '/api/theater', { theater });
+      const res = await api<{ state: SwarmSnapshot }>('POST', '/api/theater', { theater });
+      setSnapshot(res.state);
       setSelectedNodeId(theater === 'india' ? 'bhubaneswar' : 'bellandur');
       setBriefing(null);
       setFloodAlert(null);

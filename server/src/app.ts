@@ -95,7 +95,11 @@ export function createApp(engine = new SwarmEngine(false)) {
     });
   });
 
-  app.get('/api/state', (_req, res) => {
+  app.get('/api/state', (req, res) => {
+    if (req.query.advance === '1' && process.env.VERCEL === '1' && engine.getSnapshot().running) {
+      res.json(engine.stepTick());
+      return;
+    }
     res.json(engine.getSnapshot());
   });
 
@@ -108,6 +112,10 @@ export function createApp(engine = new SwarmEngine(false)) {
   };
 
   app.get('/api/stream', (_req, res) => {
+    if (process.env.VERCEL === '1') {
+      res.status(501).json({ error: 'SSE disabled on serverless; client uses /api/state polling.' });
+      return;
+    }
     if (streams.size >= MAX_SSE_STREAMS) {
       res.status(503).json({ error: 'Too many live connections. Retry shortly.' });
       return;
